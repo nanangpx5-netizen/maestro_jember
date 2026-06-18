@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+MAESTRO_OUTPUT/
+MAESTRO_FINAL_RESULTS/
+MAESTRO_AI_CLASSIFIED/
+data/
+kbli_reference.csv
+.vscode/
+.idea/
+.sixth/
+*.egg-info/
+dist/
+build/
