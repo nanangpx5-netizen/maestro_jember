@@ -1233,10 +1233,109 @@ def _get_inverted_index() -> dict:
     return _build_inverted_index()
 
 
+STOP_WORDS = {
+    'ke', 'di', 'dan', 'yang', 'atau', 'dari', 'pada', 'untuk',
+    'dengan', 'oleh', 'sebagai', 'ini', 'itu', 'akan', 'telah',
+    'sudah', 'adalah', 'ialah', 'para', 'saja', 'lagi', 'juga',
+    'dalam', 'secara', 'dapat', 'bisa', 'tidak', 'ada', 'dan',
+    'serta', 'sejak', 'setelah', 'sampai', 'hingga', 'tentang',
+    'antara', 'seperti', 'sebab', 'karena', 'maka', 'yakni',
+    'yaitu', 'bahwa', 'saat', 'bila', 'apabila', 'sebelum',
+    'sesudah', 'selama', 'semasa', 'demi', 'bagi', 'per',
+    'tanpa', 'seluruh', 'sebagian', 'kecuali', 'melainkan',
+    'sedangkan', 'adapun', 'mengenai', 'maka', 'pun',
+    'si', 'sang', 'para', 'ia', 'dia', 'mereka', 'kami', 'kita',
+    'aku', 'kau', 'anda', 'engkau', 'saya', 'waktu', 'saat',
+}
+
+
 def _token_match(query_tokens: set, target: str) -> int:
-    """Return number of query tokens found in target string."""
+    """Return number of query tokens found in target as word boundaries."""
     target_lower = target.lower()
-    return sum(1 for t in query_tokens if t in target_lower)
+    return sum(
+        1 for t in query_tokens
+        if re.search(r'(?<!\w)' + re.escape(t) + r'(?!\w)', target_lower)
+    )
+
+
+def _prefix_token_match(query_tokens: set, target: str) -> int:
+    """Return number of query tokens that are a prefix of any word in target.
+    Catches derived forms: 'jualan' -> 'jual', 'penjualan'."""
+    target_words = set(re.findall(r'\b\w+\b', target.lower()))
+    return sum(
+        1 for t in query_tokens
+        if any(w.startswith(t) for w in target_words)
+    )
+
+
+# Common Indonesian affixes for stem matching
+# Order: longest first to avoid partial matches (e.g., 'pen' before 'pe')
+_PREFIXES = ('peng', 'pen', 'mem', 'men', 'meng', 'per', 'ber', 'ter',
+             'pe', 'me', 'ke', 'se', 'di')
+_SUFFIXES = ('kan', 'an', 'nya', 'i')
+
+
+def _stem_token_match(query_tokens: set, target: str) -> int:
+    """Return number of query tokens whose stem (stripped of affixes) matches
+    any word stem in target. Catches: 'jualan' -> 'penjualan' (stem: jual)."""
+    def stem(w: str) -> str:
+        w = w.lower()
+        for p in _PREFIXES:
+            if w.startswith(p) and len(w) > len(p) + 1:
+                w = w[len(p):]
+                break
+        for s in _SUFFIXES:
+            if w.endswith(s) and len(w) > len(s) + 1:
+                w = w[:-len(s)]
+                break
+        return w
+
+    target_stems = {stem(w) for w in re.findall(r'\b\w+\b', target.lower())}
+    return sum(
+        1 for t in query_tokens
+        if stem(t) in target_stems
+    )
+
+
+# Variant/synonym mapping: query token -> list of alternatives to try
+WORD_VARIANTS = {
+    'jualan': ['jual', 'berjualan', 'penjualan', 'penjual'],
+    'jual': ['jualan', 'berjualan', 'penjualan', 'penjual'],
+    'makanan': ['makan', 'pangan'],
+    'pangan': ['makanan', 'makan'],
+}
+
+# Product-to-category mapping: specific item -> broader category that may appear in KBBI
+PRODUCT_SYNONYMS = {
+    'pisang': ['buah', 'makanan'],
+    'apel': ['buah'],
+    'jeruk': ['buah'],
+    'mangga': ['buah'],
+    'durian': ['buah'],
+    'semangka': ['buah'],
+    'pepaya': ['buah'],
+    'nanas': ['buah'],
+    'anggur': ['buah'],
+    'salak': ['buah'],
+    'rambutan': ['buah'],
+    'mengkudu': ['buah'],
+    'nangka': ['buah'],
+    'singkong': ['makanan', 'pangan'],
+    'ubi': ['makanan', 'pangan'],
+    'kentang': ['makanan', 'sayur'],
+    'wortel': ['sayur'],
+    'bayam': ['sayur'],
+    'kangkung': ['sayur'],
+    'kol': ['sayur'],
+    'tomat': ['sayur', 'buah'],
+    'cabe': ['sayur', 'bumbu'],
+    'cabai': ['sayur', 'bumbu'],
+    'bawang': ['bumbu', 'sayur'],
+    'jahe': ['bumbu', 'obat'],
+    'kunyit': ['bumbu', 'obat'],
+    'tempe': ['makanan', 'pangan'],
+    'tahu': ['makanan', 'pangan'],
+}
 
 
 @lru_cache(maxsize=128)
@@ -1244,7 +1343,12 @@ def search_kbli_by_keyword(keyword: str) -> list:
     keyword = keyword.lower().strip()
     if not keyword:
         return []
-    tokens = set(re.findall(r'\b\w{2,}\b', keyword))
+    tokens_raw = set(re.findall(r'\b\w{2,}\b', keyword))
+    # Filter stop words
+    tokens = {t for t in tokens_raw if t not in STOP_WORDS}
+    # If all tokens are stop words, use raw tokens
+    if not tokens:
+        tokens = tokens_raw
     results: dict[str, tuple] = {}
     index = _get_inverted_index()
 
@@ -1260,40 +1364,134 @@ def search_kbli_by_keyword(keyword: str) -> list:
             if src == "judul" and kode not in results:
                 results[kode] = (kode, info, 90)
 
-    # Partial code matching: "561" → first code starting with "561"
+    # Partial code matching
     if keyword.isdigit():
         for kode in KBLI_COMMON_CODES:
             if kode not in results and kode.startswith(keyword):
                 results[kode] = (kode, KBLI_COMMON_CODES[kode], 95)
                 break
 
-    # Token-level matching via inverted index
+    # Build expanded token set: original + word variants + product synonyms
+    expanded_tokens = set(tokens)
+    for t in tokens:
+        if t in WORD_VARIANTS:
+            expanded_tokens.update(WORD_VARIANTS[t])
+        if t in PRODUCT_SYNONYMS:
+            expanded_tokens.update(PRODUCT_SYNONYMS[t])
+
+    # Token-level matching via inverted index (with expanded tokens)
     scored = {}
-    for token in tokens:
+    for token in expanded_tokens:
         if token in index:
             for kode, info, src in index[token]:
                 if kode not in results:
-                    base = 70 if src == "judul" else 50
+                    base = 75 if src == "judul" else 55
                     scored[kode] = max(scored.get(kode, 0), base)
 
-    # Full linear scan fallback untuk fuzzy matching
+    # Full linear scan with multi-token boost
     for kode, info in KBLI_COMMON_CODES.items():
         if kode in results:
             continue
         judul_lower = info["judul"].lower()
         deskripsi_lower = info["deskripsi"].lower()
+
+        # Direct keyword-in-deskripsi match (keep existing)
         if keyword in deskripsi_lower:
             results[kode] = (kode, info, 60)
             continue
-        if tokens:
-            score = _token_match(tokens, judul_lower) * 30 + _token_match(tokens, deskripsi_lower) * 20
-            if score > 0:
-                results[kode] = (kode, info, min(score, 95))
+        if not tokens:
+            continue
+
+        # Word-boundary token match against judul
+        judul_hits = _token_match(tokens, judul_lower)
+        # Prefix-match for derived forms (jualan → jual ada di judul)
+        judul_prefix = _prefix_token_match(tokens, judul_lower)
+        # Stem-match for affixed forms (jualan → penjualan, stem: jual)
+        judul_stem = _stem_token_match(tokens, judul_lower)
+        # Combined judul score
+        judul_combined = max(judul_hits, judul_prefix, judul_stem)
+
+        # Same for deskripsi
+        desk_hits = _token_match(tokens, deskripsi_lower)
+        desk_prefix = _prefix_token_match(tokens, deskripsi_lower)
+        desk_stem = _stem_token_match(tokens, deskripsi_lower)
+        desk_combined = max(desk_hits, desk_prefix, desk_stem)
+
+        # Also check expanded tokens (variants) against judul
+        expanded_judul = _token_match(expanded_tokens - tokens, judul_lower)
+        expanded_desk = _token_match(expanded_tokens - tokens, deskripsi_lower)
+
+        total_hits = judul_combined + desk_combined + expanded_judul + expanded_desk
+        if total_hits == 0:
+            continue
+
+        # Scoring formula:
+        # - Judul match: 40 per hit (more specific)
+        # - Deskripsi match: 25 per hit
+        # - Expanded/variant match: 15 per hit (less specific but still relevant)
+        # - Multi-token boost: 1.5x if 2+ different tokens match
+        score = (judul_combined * 40 + desk_combined * 25 +
+                 expanded_judul * 15 + expanded_desk * 10)
+
+        # Count distinct original tokens that contributed
+        matching_orig = set()
+        for t in tokens:
+            if re.search(r'(?<!\w)' + re.escape(t) + r'(?!\w)', judul_lower):
+                matching_orig.add(t)
+            elif re.search(r'(?<!\w)' + re.escape(t) + r'(?!\w)', deskripsi_lower):
+                matching_orig.add(t)
+            elif any(w.startswith(t) for w in re.findall(r'\b\w+\b', judul_lower + ' ' + deskripsi_lower)):
+                matching_orig.add(t)
+            elif _stem_token_match({t}, judul_lower + ' ' + deskripsi_lower):
+                matching_orig.add(t)
+            elif t in PRODUCT_SYNONYMS:
+                syns = PRODUCT_SYNONYMS[t]
+                if any(re.search(r'(?<!\w)' + re.escape(s) + r'(?!\w)', judul_lower) for s in syns):
+                    matching_orig.add(t)
+                elif any(re.search(r'(?<!\w)' + re.escape(s) + r'(?!\w)', deskripsi_lower) for s in syns):
+                    matching_orig.add(t)
+        n_orig = len(matching_orig)
+        if n_orig >= 2:
+            score = int(score * 1.5)
+        if n_orig >= 3:
+            score = int(score * 1.3)
+
+        results[kode] = (kode, info, min(score, 98))
 
     # Gabungkan dengan scored dari inverted index
     for kode, score in scored.items():
         if kode not in results:
             results[kode] = (kode, KBLI_COMMON_CODES[kode], min(score, 85))
+
+    # Re-rank: boost results based on detected business category
+    # Higher boost for more specific relevance
+    boost_rules = []
+    if any(t in tokens for t in ['warung', 'kedai', 'restoran', 'kafe', 'hotel', 'penginapan', 'rumah', 'makan', 'minum']):
+        boost_rules.append(('I', 1.4))
+    if any(t in tokens for t in ['pabrik', 'konveksi', 'industri', 'produksi', 'penggilingan']):
+        boost_rules.append(('C', 1.4))
+    if any(t in tokens for t in ['toko', 'jual', 'jualan', 'pedagang', 'kios', 'pasar', 'eceran', 'ecer']):
+        boost_rules.append(('G', 1.3))
+    if any(t in tokens for t in ['ojek', 'angkutan', 'kurir', 'ekspedisi', 'pengiriman']):
+        boost_rules.append(('H', 1.3))
+    if any(t in tokens for t in ['sekolah', 'paud', 'kursus', 'bimbel', 'belajar']):
+        boost_rules.append(('P', 1.4))
+    if any(t in tokens for t in ['dokter', 'klinik', 'bidan', 'puskesmas', 'apotek']):
+        boost_rules.append(('Q', 1.4))
+    if any(t in tokens for t in ['salon', 'laundry', 'bengkel', 'cukur', 'potong']):
+        boost_rules.append(('S', 1.3))
+    if any(t in tokens for t in ['tani', 'kebun', 'peternakan', 'nelayan', 'budidaya', 'perkebunan', 'pertanian', 'perikanan']):
+        boost_rules.append(('A', 1.3))
+
+    if boost_rules:
+        boosted = {}
+        for kode, info, score in results.values():
+            for seksi, factor in boost_rules:
+                if info['seksi'] == seksi:
+                    score = int(score * factor)
+                    break
+            boosted[kode] = (kode, info, min(score, 99))
+        results = boosted
 
     return sorted(results.values(), key=lambda x: (-x[2], x[0]))[:10]
 

@@ -77,9 +77,9 @@ RULES_KATEGORI = {
         'obat pertanian', 'pakan ternak', 'pakan ikan'
     ],
     'G - Perdagangan Besar Dan Eceran': [
-        'toko', 'warung', 'jual', 'eceran', 'peracangan', 'sembako',
+        'toko', 'warung', 'jual', 'jualan', 'eceran', 'peracangan', 'sembako',
         'keliling', 'agen', 'distributor', 'konter', 'pulsa', 'kios',
-        'daging', 'sayur', 'buah', 'beras', 'tepung',
+        'daging', 'sayur', 'buah', 'pisang', 'beras', 'tepung',
         'gula', 'minyak', 'telur', 'bumbu', 'dapur', 'pasar', 'los',
         'pedagang', 'grosir', 'ecer', 'pakaian', 'sepatu', 'elektronik',
         'peralatan', 'rumah tangga', 'obat', 'kosmetik', 'perhiasan', 'emas',
@@ -135,6 +135,12 @@ def predict_category(text: object) -> str:
     if has_perdagangan and has_hewan:
         return 'G - Perdagangan Besar Dan Eceran'
     
+    # Jika ada indikator perdagangan kuat (toko, warung, pedagang),
+    # preferensikan G di atas C (Industri) dan A (Pertanian)
+    strong_trade = any(k in t for k in ['toko', 'warung', 'pedagang', 'kios', 'konter'])
+    if strong_trade:
+        return 'G - Perdagangan Besar Dan Eceran'
+    
     patterns = _get_compiled_patterns()
     for kat, pattern in patterns.items():
         if pattern.search(t):
@@ -177,7 +183,7 @@ FOOD_PRODUCT_NAMES = [
 
 # Kata perdagangan
 TRADE_KEYWORDS = [
-    'jual', 'beli', 'reseller', 'dropship', 'agen', 'distributor',
+    'jual', 'jualan', 'beli', 'reseller', 'dropship', 'agen', 'distributor',
     'toko', 'warung', 'kios', 'pasar', 'grosir', 'eceran',
     'jual kembali', 'beli jual', 'perdagangan', 'dagang',
     'modal', 'untung', 'margin', 'markup',

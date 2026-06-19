@@ -734,188 +734,273 @@ with st.sidebar.expander("\U0001f4cb Daftar Kategori KBLI (21 Seksi)", expanded=
 if "\U0001f50d Pencarian KBLI" in page:
     st.title("\U0001f50d MAESTRO SEARCH")
     st.subheader("Pencarian Kode KBLI SE2026 Kabupaten Jember")
-    st.info(
-        f"Database KBLI 2025: {len(KBLI_COMMON_CODES)} kode umum "
-        f"tersedia + data referensi dari hasil ekstraksi."
-    )
 
-    user_input = st.text_input(
-        "Masukkan Jenis Usaha (Contoh: jual gorengan, potong rambut):",
-    )
+    tab_cari, tab_jember = st.tabs(["\U0001f50d Cari KBLI", "\U0001f4cb Database Usaha Jember"])
 
-    if user_input:
-        st.write("---")
-        st.info(f"Hasil pencarian untuk: **{user_input}**")
+    with tab_cari:
+        st.info(
+            f"Database KBLI 2025: {len(KBLI_COMMON_CODES)} kode umum "
+            f"tersedia + data referensi dari hasil ekstraksi."
+        )
 
-        results_kbli = search_kbli_by_keyword(user_input)
-        if results_kbli:
-            st.subheader("Hasil dari database KBLI 2025")
-            for kode, info, score in results_kbli[:5]:
-                section = info["seksi"]
-                with st.expander(
-                    f"KBLI {kode} — {info['judul']} (Skor: {score}%)"
-                ):
-                    st.markdown(f"**Seksi:** {section}")
-                    kategori = predict_category(info['judul'])
-                    st.markdown(f"**Kategori:** {kategori}")
-                    st.markdown(f"**Deskripsi:** {info['deskripsi']}")
-                    
-                    from se2026_categories import classify_skala_usaha, classify_metode_pendataan
-                    skala = classify_skala_usaha(kode, section)
-                    metode = classify_metode_pendataan(skala)
-                    cakupan = "Di Luar Cakupan SE2026" if section in ['P', 'U'] else "Tercakup dalam SE2026"
-                    
-                    st.markdown(f"**Cakupan SE2026:** {cakupan}")
-                    if cakupan == "Tercakup dalam SE2026":
-                        st.markdown(f"**Skala Usaha Default:** {skala}")
-                        st.markdown(f"**Metode Pendataan:** {metode}")
+        user_input = st.text_input(
+            "Masukkan Jenis Usaha (Contoh: jual gorengan, potong rambut):",
+        )
+
+        if user_input:
+            st.write("---")
+            st.info(f"Hasil pencarian untuk: **{user_input}**")
+
+            results_kbli = search_kbli_by_keyword(user_input)
+            if results_kbli:
+                st.subheader("Hasil dari database KBLI 2025")
+                for kode, info, score in results_kbli[:5]:
+                    section = info["seksi"]
+                    with st.expander(
+                        f"KBLI {kode} — {info['judul']} (Skor: {score}%)"
+                    ):
+                        st.markdown(f"**Seksi:** {section}")
+                        kategori = predict_category(info['judul'])
+                        st.markdown(f"**Kategori:** {kategori}")
+                        st.markdown(f"**Deskripsi:** {info['deskripsi']}")
                         
-                    if score >= 80:
-                        st.success("Kecocokan Tinggi")
-
-        if df_kbli_csv is not None and len(df_kbli_csv) > 6:
-            choices = df_kbli_csv['judul_kbli'] + " " + df_kbli_csv['deskripsi']
-            fuzzy_results = process.extract(
-                user_input, choices, scorer=fuzz.WRatio, limit=3
-            )
-            has_new = False
-            for text, score, index in fuzzy_results:
-                if score > 60:
-                    row = df_kbli_csv.iloc[index]
-                    if not results_kbli or row['kode_kbli'] not in {r[0] for r in results_kbli}:
-                        if not has_new:
-                            st.subheader("Hasil dari data referensi lapangan")
-                            has_new = True
-                        with st.expander(
-                            f"KBLI {row['kode_kbli']} — {row['judul_kbli']} "
-                            f"(Skor: {int(score)}%)"
-                        ):
-                            st.markdown(f"**Referensi:** {row['deskripsi']}")
+                        from se2026_categories import classify_skala_usaha, classify_metode_pendataan
+                        skala = classify_skala_usaha(kode, section)
+                        metode = classify_metode_pendataan(skala)
+                        cakupan = "Di Luar Cakupan SE2026" if section in ['P', 'U'] else "Tercakup dalam SE2026"
+                        
+                        st.markdown(f"**Cakupan SE2026:** {cakupan}")
+                        if cakupan == "Tercakup dalam SE2026":
+                            st.markdown(f"**Skala Usaha Default:** {skala}")
+                            st.markdown(f"**Metode Pendataan:** {metode}")
                             
-                            try:
-                                from kbli_2025_data import get_kbli_by_code
-                                from se2026_categories import classify_skala_usaha, classify_metode_pendataan
-                                info = get_kbli_by_code(row['kode_kbli'])
-                                seksi = info['seksi'] if info else ''
-                                if seksi:
-                                    skala = classify_skala_usaha(row['kode_kbli'], seksi)
-                                    metode = classify_metode_pendataan(skala)
-                                    cakupan = "Di Luar Cakupan SE2026" if seksi in ['P', 'U'] else "Tercakup dalam SE2026"
-                                    st.markdown(f"**Cakupan SE2026:** {cakupan}")
-                                    if cakupan == "Tercakup dalam SE2026":
-                                        st.markdown(f"**Skala Usaha Default:** {skala}")
-                                        st.markdown(f"**Metode Pendataan:** {metode}")
-                            except Exception:
-                                pass
-                                
-                            if score > 80:
-                                st.success("Rekomendasi Utama")
+                        if score >= 80:
+                            st.success("Kecocokan Tinggi")
 
-        if not results_kbli:
-            st.warning(
-                "Tidak ditemukan kecocokan spesifik. "
-                "Coba gunakan kata kunci lebih pendek atau berbeda."
-            )
-
-        # ── Analisis Mendalam (Rule-Based + LLM) ──
-        st.markdown("---")
-        st.subheader("Analisis Mendalam")
-
-        # Rule-based analysis - selalu dijalankan (murah, tanpa API)
-        rule_result = detect_usaha_type(user_input) if detect_usaha_type else {"jenis": "Tidak Teridentifikasi", "confidence": 0, "bukti": []}
-        predicted_category = predict_category(user_input) if predict_category else ""
-
-        # Status LLM
-        llm_status = get_llm_status()
-        if llm_status["enabled"]:
-            st.success(f"LLM siap: {llm_status['model']}")
-        else:
-            st.info("LLM belum dikonfigurasi. Set env `LLM_API_KEY` untuk mengaktifkan analisis AI.")
-
-        # Metrik rule-based
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            st.metric("Jenis Usaha (Rule)", rule_result.get("jenis", "?"))
-        with col2:
-            st.metric("Confidence", f"{rule_result.get('confidence', 0)}%")
-        with col3:
-            st.metric("Kategori", predicted_category)
-
-        # Bukti rule-based
-        if rule_result.get("bukti"):
-            with st.expander("Bukti Rule-Based"):
-                for b in rule_result["bukti"]:
-                    st.markdown(f"- {b}")
-
-        # Tombol Analisis LLM (hanya jika user ingin)
-        kol1, kol2 = st.columns([1, 3])
-        with kol1:
-            run_llm = st.button("Analisis dengan AI", type="primary", key="btn_llm_analysis")
-
-        # Inisialisasi session state untuk hasil LLM
-        if "llm_analysis_result" not in st.session_state:
-            st.session_state.llm_analysis_result = None
-
-        # Reset hasil LLM jika input berubah
-        last_input_key = f"last_input_{st.session_state.get('active_tab', '')}"
-        if last_input_key not in st.session_state:
-            st.session_state[last_input_key] = ""
-        if st.session_state[last_input_key] != user_input:
-            st.session_state.llm_analysis_result = None
-            st.session_state[last_input_key] = user_input
-
-        if run_llm and llm_status["enabled"]:
-            with st.spinner("Menganalisis dengan AI..."):
-                analysis = classify_business(user_input)
-                st.session_state.llm_analysis_result = analysis
-                st.rerun()
-
-        # Tampilkan hasil LLM jika ada
-        if st.session_state.llm_analysis_result:
-            analysis = st.session_state.llm_analysis_result
-            with st.container(border=True):
-                st.markdown("### Hasil Analisis AI")
-                c1, c2, c3 = st.columns(3)
-                with c1:
-                    st.metric("Jenis Usaha (AI)", analysis.get("jenis", "?"))
-                with c2:
-                    st.metric("Confidence AI", f"{analysis.get('confidence', 0)}%")
-                with c3:
-                    st.metric("Sumber", analysis.get("source", "?"))
-
-                if analysis.get("alasan"):
-                    st.info(f"**Analisis:** {analysis['alasan']}")
-
-                if analysis.get("llm_result"):
-                    llm = analysis["llm_result"]
-                    with st.expander("Detail Analisis LLM", expanded=True):
-                        st.markdown(f"**Jenis:** {llm.get('jenis', '?')}")
-                        st.markdown(f"**Kode KBLI:** {llm.get('kode', '?')}")
-                        st.markdown(f"**Judul:** {llm.get('judul', '?')}")
-                        st.markdown(f"**Confidence:** {llm.get('confidence', '?')}%")
-                        st.markdown(f"**Alasan:** {llm.get('alasan', '?')}")
-                        if llm.get("rekomendasi"):
-                            st.markdown(f"**Rekomendasi:** {', '.join(llm['rekomendasi'])}")
-
-                # Rekomendasi kode KBLI
-                if analysis.get("rekomendasi"):
-                    st.markdown("### Rekomendasi Kode KBLI")
-                    for kode in analysis["rekomendasi"][:5]:
-                        info = get_kbli_by_code(kode)
-                        if info:
-                            st.markdown(
-                                f"- **{kode}** — {info['judul']} "
-                                f"(Seksi {info['seksi']})"
-                            )
-
-            # Input tidak lengkap — saran perbaikan
-            if analysis.get("confidence", 0) < 50:
-                st.warning(
-                    "Prediksi confidence rendah. Coba tambahkan detail:\n"
-                    "- **Apa yang dijual/diproduksi?** (misal: pisang goreng, nasi goreng)\n"
-                    "- **Bagaimana cara membuatnya?** (olah sendiri / beli jadi)\n"
-                    "- **Di mana lokasi usaha?** (warung, toko, online)"
+            if df_kbli_csv is not None and len(df_kbli_csv) > 6:
+                choices = df_kbli_csv['judul_kbli'] + " " + df_kbli_csv['deskripsi']
+                fuzzy_results = process.extract(
+                    user_input, choices, scorer=fuzz.WRatio, limit=3
                 )
+                has_new = False
+                for text, score, index in fuzzy_results:
+                    if score > 60:
+                        row = df_kbli_csv.iloc[index]
+                        if not results_kbli or row['kode_kbli'] not in {r[0] for r in results_kbli}:
+                            if not has_new:
+                                st.subheader("Hasil dari data referensi lapangan")
+                                has_new = True
+                            with st.expander(
+                                f"KBLI {row['kode_kbli']} — {row['judul_kbli']} "
+                                f"(Skor: {int(score)}%)"
+                            ):
+                                st.markdown(f"**Referensi:** {row['deskripsi']}")
+                                
+                                try:
+                                    from kbli_2025_data import get_kbli_by_code
+                                    from se2026_categories import classify_skala_usaha, classify_metode_pendataan
+                                    info = get_kbli_by_code(row['kode_kbli'])
+                                    seksi = info['seksi'] if info else ''
+                                    if seksi:
+                                        skala = classify_skala_usaha(row['kode_kbli'], seksi)
+                                        metode = classify_metode_pendataan(skala)
+                                        cakupan = "Di Luar Cakupan SE2026" if seksi in ['P', 'U'] else "Tercakup dalam SE2026"
+                                        st.markdown(f"**Cakupan SE2026:** {cakupan}")
+                                        if cakupan == "Tercakup dalam SE2026":
+                                            st.markdown(f"**Skala Usaha Default:** {skala}")
+                                            st.markdown(f"**Metode Pendataan:** {metode}")
+                                except Exception:
+                                    pass
+                                    
+                                if score > 80:
+                                    st.success("Rekomendasi Utama")
+
+            if not results_kbli:
+                st.warning(
+                    "Tidak ditemukan kecocokan spesifik. "
+                    "Coba gunakan kata kunci lebih pendek atau berbeda."
+                )
+
+            # ── Analisis Mendalam (Rule-Based + LLM) ──
+            st.markdown("---")
+            st.subheader("Analisis Mendalam")
+
+            # Rule-based analysis - selalu dijalankan (murah, tanpa API)
+            rule_result = detect_usaha_type(user_input) if detect_usaha_type else {"jenis": "Tidak Teridentifikasi", "confidence": 0, "bukti": []}
+            predicted_category = predict_category(user_input) if predict_category else ""
+
+            # Status LLM
+            llm_status = get_llm_status()
+            if llm_status["enabled"]:
+                st.success(f"LLM siap: {llm_status['model']}")
+            else:
+                st.info("LLM belum dikonfigurasi. Set env `LLM_API_KEY` untuk mengaktifkan analisis AI.")
+
+            # Metrik rule-based
+            col1, col2, col3 = st.columns(3)
+            with col1:
+                st.metric("Jenis Usaha (Rule)", rule_result.get("jenis", "?"))
+            with col2:
+                st.metric("Confidence", f"{rule_result.get('confidence', 0)}%")
+            with col3:
+                st.metric("Kategori", predicted_category)
+
+            # Bukti rule-based
+            if rule_result.get("bukti"):
+                with st.expander("Bukti Rule-Based"):
+                    for b in rule_result["bukti"]:
+                        st.markdown(f"- {b}")
+
+            # Tombol Analisis LLM (hanya jika user ingin)
+            kol1, kol2 = st.columns([1, 3])
+            with kol1:
+                run_llm = st.button("Analisis dengan AI", type="primary", key="btn_llm_analysis")
+
+            # Inisialisasi session state untuk hasil LLM
+            if "llm_analysis_result" not in st.session_state:
+                st.session_state.llm_analysis_result = None
+
+            # Reset hasil LLM jika input berubah
+            last_input_key = f"last_input_{st.session_state.get('active_tab', '')}"
+            if last_input_key not in st.session_state:
+                st.session_state[last_input_key] = ""
+            if st.session_state[last_input_key] != user_input:
+                st.session_state.llm_analysis_result = None
+                st.session_state[last_input_key] = user_input
+
+            if run_llm and llm_status["enabled"]:
+                with st.spinner("Menganalisis dengan AI..."):
+                    analysis = classify_business(user_input)
+                    st.session_state.llm_analysis_result = analysis
+                    st.rerun()
+
+            # Tampilkan hasil LLM jika ada
+            if st.session_state.llm_analysis_result:
+                analysis = st.session_state.llm_analysis_result
+                with st.container(border=True):
+                    st.markdown("### Hasil Analisis AI")
+                    c1, c2, c3 = st.columns(3)
+                    with c1:
+                        st.metric("Jenis Usaha (AI)", analysis.get("jenis", "?"))
+                    with c2:
+                        st.metric("Confidence AI", f"{analysis.get('confidence', 0)}%")
+                    with c3:
+                        st.metric("Sumber", analysis.get("source", "?"))
+
+                    if analysis.get("alasan"):
+                        st.info(f"**Analisis:** {analysis['alasan']}")
+
+                    if analysis.get("llm_result"):
+                        llm = analysis["llm_result"]
+                        with st.expander("Detail Analisis LLM", expanded=True):
+                            st.markdown(f"**Jenis:** {llm.get('jenis', '?')}")
+                            st.markdown(f"**Kode KBLI:** {llm.get('kode', '?')}")
+                            st.markdown(f"**Judul:** {llm.get('judul', '?')}")
+                            st.markdown(f"**Confidence:** {llm.get('confidence', '?')}%")
+                            st.markdown(f"**Alasan:** {llm.get('alasan', '?')}")
+                            if llm.get("rekomendasi"):
+                                st.markdown(f"**Rekomendasi:** {', '.join(llm['rekomendasi'])}")
+
+                    # Rekomendasi kode KBLI
+                    if analysis.get("rekomendasi"):
+                        st.markdown("### Rekomendasi Kode KBLI")
+                        for kode in analysis["rekomendasi"][:5]:
+                            info = get_kbli_by_code(kode)
+                            if info:
+                                st.markdown(
+                                    f"- **{kode}** — {info['judul']} "
+                                    f"(Seksi {info['seksi']})"
+                                )
+
+                # Input tidak lengkap — saran perbaikan
+                if analysis.get("confidence", 0) < 50:
+                    st.warning(
+                        "Prediksi confidence rendah. Coba tambahkan detail:\n"
+                        "- **Apa yang dijual/diproduksi?** (misal: pisang goreng, nasi goreng)\n"
+                        "- **Bagaimana cara membuatnya?** (olah sendiri / beli jadi)\n"
+                        "- **Di mana lokasi usaha?** (warung, toko, online)"
+                    )
+
+    with tab_jember:
+        st.subheader("\U0001f4cb Database Usaha Jember")
+        from jember_business_db import (
+            search_jember_business, get_jember_business_by_sector,
+            get_jember_stats
+        )
+        stats = get_jember_stats()
+        semua_usaha = search_jember_business()
+        sectors = sorted(stats["sectors"].keys())
+        st.info(f"Database berisi **{stats['total']}** usaha lokal Kabupaten Jember, tersebar di **{len(sectors)}** sektor ekonomi.")
+        
+        # Reference KBLI untuk lookup judul
+        from kbli_2025_data import get_kbli_by_code
+        
+        def _format_usaha(entry):
+            kbli = get_kbli_by_code(entry["kbli_2025"])
+            kode = entry["kbli_2025"]
+            judul = kbli['judul'] if kbli else ""
+            return kode, judul
+        
+        cari_usaha = st.text_input("Cari usaha di Jember:", placeholder="Contoh: nasi, konter, salon, ternak")
+        
+        tab_semua, tab_sektor, tab_sebaran = st.tabs(["Semua Usaha", "Berdasarkan Sektor", "Berdasarkan Sebaran"])
+        
+        with tab_semua:
+            if cari_usaha:
+                results = search_jember_business(query=cari_usaha)
+                if results:
+                    st.success(f"Ditemukan {len(results)} usaha")
+                    for score, key, entry in results:
+                        kode, judul = _format_usaha(entry)
+                        with st.expander(f"{entry['nama']} — {kode} {judul}"):
+                            st.markdown(f"**Sektor:** {entry['sektor']}")
+                            st.markdown(f"**Sub-sektor:** {entry['sub_sektor']}")
+                            st.markdown(f"**Sebaran:** {entry['sebaran']}")
+                            st.markdown(f"**Deskripsi:** {entry['deskripsi']}")
+                            st.markdown(f"**KBLI:** {kode} — {judul}")
+                            st.caption(f"Sumber: {entry['sumber']}")
+                else:
+                    st.warning("Tidak ditemukan usaha dengan kata kunci tersebut.")
+            else:
+                st.success(f"Total {len(semua_usaha)} usaha")
+                for score, key, entry in semua_usaha:
+                    kode, judul = _format_usaha(entry)
+                    with st.expander(f"{entry['nama']} — {kode} {judul}"):
+                        st.markdown(f"**Sektor:** {entry['sektor']}")
+                        st.markdown(f"**Sub-sektor:** {entry['sub_sektor']}")
+                        st.markdown(f"**Sebaran:** {entry['sebaran']}")
+                        st.markdown(f"**Deskripsi:** {entry['deskripsi']}")
+                        st.markdown(f"**KBLI:** {kode} — {judul}")
+                        st.caption(f"Sumber: {entry['sumber']}")
+        
+        with tab_sektor:
+            sektor_terpilih = st.selectbox("Pilih Sektor", sectors)
+            if sektor_terpilih:
+                sektor_b = get_jember_business_by_sector(sektor_terpilih)
+                st.success(f"{len(sektor_b)} usaha di sektor {sektor_terpilih}")
+                for entry in sektor_b:
+                    kode, judul = _format_usaha(entry)
+                    with st.expander(f"{entry['nama']} — {kode} {judul}"):
+                        st.markdown(f"**Sub-sektor:** {entry['sub_sektor']}")
+                        st.markdown(f"**Sebaran:** {entry['sebaran']}")
+                        st.markdown(f"**Deskripsi:** {entry['deskripsi']}")
+                        st.markdown(f"**KBLI:** {kode} — {judul}")
+                        st.caption(f"Sumber: {entry['sumber']}")
+        
+        with tab_sebaran:
+            all_sebaran = sorted(set(entry['sebaran'] for _, _, entry in semua_usaha))
+            sebaran_terpilih = st.selectbox("Pilih Sebaran", all_sebaran)
+            if sebaran_terpilih:
+                sebaran_b = search_jember_business(sebaran=sebaran_terpilih)
+                st.success(f"{len(sebaran_b)} usaha dengan sebaran {sebaran_terpilih}")
+                for score, key, entry in sebaran_b:
+                    kode, judul = _format_usaha(entry)
+                    with st.expander(f"{entry['nama']} — {kode} {judul}"):
+                        st.markdown(f"**Sektor:** {entry['sektor']}")
+                        st.markdown(f"**Sub-sektor:** {entry['sub_sektor']}")
+                        st.markdown(f"**Deskripsi:** {entry['deskripsi']}")
+                        st.markdown(f"**KBLI:** {kode} — {judul}")
+                        st.caption(f"Sumber: {entry['sumber']}")
 
 elif "\U0001f4da Pelatihan KBLI" in page:
     st.title("\U0001f4da Pelatihan KBLI 2025")
